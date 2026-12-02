@@ -1,0 +1,121 @@
+{
+ "brand": {
+  "nombre": "Presupuesto Abierto Bolívar",
+  "corto": "PAB",
+  "municipio": "Municipio de Bolívar"
+ },
+ "nav": [
+  {
+   "to": "/",
+   "label": "Inicio"
+  },
+  {
+   "to": "/explorar",
+   "label": "Explorar"
+  },
+  {
+   "to": "/temas",
+   "label": "Temas"
+  },
+  {
+   "to": "/comparar",
+   "label": "Comparar"
+  },
+  {
+   "to": "/como-leer",
+   "label": "Cómo leer"
+  },
+  {
+   "to": "/fuentes",
+   "label": "Fuentes"
+  }
+ ],
+ "temas": [
+  {
+   "slug": "recursos",
+   "titulo": "Recursos y procedencia",
+   "docId": "recursos-procedencia",
+   "explicacion": "De dónde se prevé que provenga el dinero: tributos municipales, coparticipación y otros ingresos."
+  },
+  {
+   "slug": "gastos",
+   "titulo": "Gastos por inciso",
+   "docId": "gastos-inciso",
+   "explicacion": "El inciso clasifica el gasto según qué se compra o paga: personal, insumos, servicios, obras, transferencias."
+  },
+  {
+   "slug": "gastos-fuente",
+   "titulo": "Gastos por fuente de financiamiento",
+   "docId": "gastos-fuente",
+   "explicacion": "El crédito original según el fondo que lo financia. Los fondos afectados tienen un destino específico; no se suman otra vez a los gastos por inciso."
+  },
+  {
+   "slug": "transferencias",
+   "titulo": "Transferencias",
+   "docId": "transferencias",
+   "explicacion": "Aportes previstos a terceros. Se conserva el total del resumen por inciso y se señala la diferencia con el formulario de transferencias."
+  },
+  {
+   "slug": "compras",
+   "titulo": "Compras y contrataciones",
+   "docId": "compras",
+   "explicacion": "Bienes y servicios que el Municipio programa adquirir durante el año."
+  },
+  {
+   "slug": "inversion",
+   "titulo": "Inversión, obras y actividades",
+   "docId": "inversion-fin",
+   "explicacion": "Proyectos que generan bienes durables, como obras de infraestructura."
+  },
+  {
+   "slug": "metas",
+   "titulo": "Metas y programas",
+   "docId": "metas",
+   "explicacion": "Lo que cada programa se propone producir. Son metas previstas, no resultados obtenidos."
+  },
+  {
+   "slug": "personal",
+   "titulo": "Recursos humanos",
+   "docId": "rrhh-cargo",
+   "explicacion": "Cantidad de cargos previstos por jurisdicción, programa y categoría."
+  },
+  {
+   "slug": "deuda",
+   "titulo": "Deuda pública",
+   "docId": "deuda",
+   "explicacion": "Pagos previstos de capital, intereses y cuentas a pagar. No equivale al saldo total de la deuda."
+  },
+  {
+   "slug": "aif",
+   "titulo": "Cuenta ahorro-inversión-financiamiento",
+   "docId": "aif",
+   "explicacion": "Resumen que muestra si los ingresos corrientes alcanzan para los gastos corrientes y cómo se financia la inversión."
+  }
+ ],
+ "comoLeer": [
+  {
+   "t": "Presupuesto no es gasto ejecutado",
+   "d": "Las cifras son créditos autorizados: el máximo que se puede gastar. No indican dinero ya pagado."
+  },
+  {
+   "t": "Jurisdicción",
+   "d": "Cada gran área de gobierno, como una Secretaría o el Concejo Deliberante."
+  },
+  {
+   "t": "Programa",
+   "d": "Conjunto de acciones dentro de una jurisdicción con un objetivo, por ejemplo un hospital."
+  },
+  {
+   "t": "Inciso y objeto del gasto",
+   "d": "Clasifican qué se compra: personal, bienes de consumo, servicios, bienes de uso, transferencias."
+  },
+  {
+   "t": "Fuente de financiamiento",
+   "d": "Origen del dinero que paga el gasto: tesoro municipal, fondos provinciales o nacionales afectados, etc."
+  },
+  {
+   "t": "Etiquetas de cada dato",
+   "d": "«Dato oficial» se toma de los anexos. «Explicación» es texto editorial. «Pendiente» no pudo confirmarse. «Demostración» es ficticio."
+  }
+ ]
+}

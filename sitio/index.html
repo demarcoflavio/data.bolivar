@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Primary Meta Tags -->
+<title>Data Bolívar | Presupuesto Municipal</title>
+<meta name="title" content="Data Bolívar | Presupuesto Municipal">
+<meta name="description" content="Explorá el presupuesto municipal de Bolívar 2026 y 2027. Visualizá ingresos, gastos por área y la evolución de los recursos públicos.">
+
+<!-- Open Graph / Facebook / WhatsApp -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Data Bolívar">
+<meta property="og:locale" content="es_AR">
+<meta property="og:url" content="https://TU-PROYECTO.vercel.app/">
+<meta property="og:title" content="Data Bolívar | Presupuesto Municipal">
+<meta property="og:description" content="Explorá el presupuesto municipal de Bolívar 2026 y 2027. Visualizá ingresos, gastos por área y la evolución de los recursos públicos.">
+<meta property="og:image" content="https://TU-PROYECTO.vercel.app/img/data-bolivar-tag.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+
+<!-- X (Twitter) -->
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:url" content="https://TU-PROYECTO.vercel.app/">
+<meta name="twitter:title" content="Data Bolívar | Presupuesto Municipal">
+<meta name="twitter:description" content="Explorá el presupuesto municipal de Bolívar 2026 y 2027. Visualizá ingresos, gastos por área y la evolución de los recursos públicos.">
+<meta name="twitter:image" content="https://TU-PROYECTO.vercel.app/img/data-bolivar-tag.png">
+<!--Favicon-->
+<link rel="icon" href="img/favicon-databolivar.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&family=Playfair+Display:ital,wght@1,4001&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app"></div>
+<script>
+/* ===== Datos: se cargan de data/*.json =====
+   textos.json = textos y menú · presupuesto.json = cifras 2026 · presupuesto-2027.json = cifras 2027
+   Para sumar otro ejercicio: agregá su JSON en data/, sumalo a EJERCICIOS y a ARCHIVOS. ===== */
+const LOGO = "img/databolivar-logo-new (250 x 80 px).svg";
+const EJERCICIOS = [2026, 2027];          // orden de izquierda a derecha en el cuadrante
+const ULTIMO = 2027;                      // ejercicio al que apunta el menú desde el inicio
+const ARCHIVOS = { 2026: "data/presupuesto.json", 2027: "data/presupuesto-2027.json" };
+const TECNOLOGIAS = [
+  ["VS Code", "vscode"], ["HTML5", "html5"], ["CSS3", "css3"], ["JavaScript", "javascript"], ["JSON", "json"],
+  ["Git", "git"], ["Vercel", "vercel"], ["Python", "python"], ["Claude", "claude"],
+];
+
+const $ = (s) => document.querySelector(s);
+const enc = encodeURIComponent;
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+/* ===== Formato de montos ===== */
+const ars = new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS" });
+const num = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 1 });
+const pesos = (n) => (n == null ? "No disponible" : ars.format(n));
+const pct = (n) => (n == null ? "—" : num.format(n) + " %");
+const corto = (n) => n == null ? "No disponible" : n >= 1e9 ? `$ ${num.format(n / 1e9)} mil millones` : n >= 1e6 ? `$ ${num.format(n / 1e6)} millones` : ars.format(n);
+/* Variación nominal entre ejercicios (sin ajustar por inflación) */
+const variacion = (a, b) => {
+  if (a == null || b == null) return "—";
+  if (!a) return b ? "Nuevo" : "—";
+  const v = (b / a - 1) * 100;
+  return `${v >= 0 ? "+" : "−"}${num.format(Math.abs(v))} %`;
+};
+
+/* ===== Estado: D[año] = datos de cada ejercicio; P, E, byId, kids apuntan al ejercicio activo ===== */
+let T, P, E, byId, kids, anio;
+const D = {};
+const colorJ = new Map();                 // cada jurisdicción conserva su color en todos los ejercicios
+const setAnio = (y) => { const d = D[y]; P = d.P; E = d.E; byId = d.byId; kids = d.kids; anio = y; };
+const h = (ruta) => `#/${anio}${ruta}`;   // enlace interno que conserva el ejercicio
+const aTotal = (m) => (m == null || !E.totalOficial.monto ? null : (m / E.totalOficial.monto) * 100);
+
+/* ===== Piezas reutilizables ===== */
+const ESTADO = { oficial: ["Dato oficial", "official"], demo: ["Demostración", "demo"], pendiente: ["Pendiente de validación", "pending"] };
+const badge = (e) => `<span class="badge ${ESTADO[e][1]}">${ESTADO[e][0]}</span>`;
+const chip = (y) => `<span class="chip y${y}">${y}</span>`;
+const expl = (t) => `<p class="expl"><b>Explicación:</b> ${esc(t)}</p>`;
+const fuente = (r, y = anio) => {
+  const d = D[y].P.documentos.find((x) => x.id === r.docId);
+  const link = d?.url ? `<a href="${esc(d.url)}${r.pagina ? "#page=" + r.pagina.split(/\D/)[0] : ""}" target="_blank" rel="noreferrer">${esc(d.titulo)}</a>` : `${esc(d?.titulo ?? r.docId)} (enlace pendiente)`;
+  return `<p class="xs muted">Fuente: ${link}${r.pagina ? " · pág. " + esc(r.pagina) : ""}${r.regla ? " · " + esc(r.regla) : ""}</p>`;
+};
+const barras = (items, total) => {
+  const max = Math.max(...items.map((i) => i.monto ?? 0), 1);
+  return `<ul class="plain stack l" style="gap:.75rem">${items.map((i, k) => `<li>
+    <div class="row small" style="justify-content:space-between;margin-bottom:.25rem"><span>${esc(i.etiqueta)}</span>
+    <span class="muted">${corto(i.monto)} · ${pct(i.monto != null && total ? (i.monto / total) * 100 : null)}</span></div>
+    <div class="bar-bg" aria-hidden="true"><div class="bar-fg" style="width:${((i.monto ?? 0) / max) * 100}%;background:var(--c${i.c ?? (k % 5) + 1})"></div></div></li>`).join("")}</ul>`;
+};
+/* Barras pareadas 2026 | 2027: el color identifica el ejercicio, no la categoría */
+const leyenda = () => `<p class="leyenda muted" style="margin:0">${EJERCICIOS.map((y) => `<span><span class="dot y${y}"></span>${y}</span>`).join("")}<span>Variación nominal, sin ajustar por inflación</span></p>`;
+const comparadas = (lista) => {
+  const max = Math.max(...lista.flatMap((i) => [i.a ?? 0, i.b ?? 0]), 1);
+  const fila = (y, v) => `<div class="cmp"><span class="lab y${y}">${y}</span><div class="bar-bg" aria-hidden="true"><div class="bar-fg y${y}" style="width:${((v ?? 0) / max) * 100}%"></div></div><span class="val" title="${esc(pesos(v))}">${corto(v)}</span></div>`;
+  return `<ul class="plain stack" style="gap:1.1rem">${lista.map((i) => `<li>
+    <div class="row small" style="justify-content:space-between"><span>${esc(i.etiqueta)}</span><span class="var" title="Variación nominal ${EJERCICIOS[0]} → ${EJERCICIOS[1]}">${variacion(i.a, i.b)}</span></div>
+    ${fila(EJERCICIOS[0], i.a)}${fila(EJERCICIOS[1], i.b)}</li>`).join("")}</ul>`;
+};
+const [A, B] = EJERCICIOS;
+const parJur = () => {
+  const ids = [...new Set([...(D[A].kids.get("root") || []), ...(D[B].kids.get("root") || [])].map((x) => x.id))];
+  return ids.map((id) => ({ etiqueta: (D[B].byId.get(id) || D[A].byId.get(id)).nombreOficial, a: D[A].byId.get(id)?.monto ?? null, b: D[B].byId.get(id)?.monto ?? null }));
+};
+const parTema = (slug) => {
+  const a = D[A].E.temas[slug] || [], b = D[B].E.temas[slug] || [];
+  return [...new Set([...a, ...b].map((x) => x.etiqueta))].map((e) => ({ etiqueta: e, a: a.find((x) => x.etiqueta === e)?.monto ?? null, b: b.find((x) => x.etiqueta === e)?.monto ?? null }));
+};
+const parTotal = () => [{ etiqueta: "Total del presupuesto", a: D[A].E.totalOficial.monto, b: D[B].E.totalOficial.monto }];
+/* Selector de ejercicio para las páginas internas: lleva a la misma sección del otro año */
+const hashOtro = (y, ruta, arg) => {
+  if (ruta === "partida" && arg) return D[y].byId.has(arg) ? `#/${y}/partida/${enc(arg)}` : `#/${y}/explorar`;
+  return `#/${y}/${ruta}${arg ? "/" + enc(arg) : ""}`;
+};
+const selector = (ruta, arg) => `<div class="row" style="gap:.75rem"><span class="small muted">Ejercicio</span><div class="seg" role="group" aria-label="Ejercicio">${EJERCICIOS.map((y) => `<a href="${hashOtro(y, ruta, arg)}" class="y${y}${y === anio ? " on" : ""}" aria-current="${y === anio}">${y}</a>`).join("")}</div></div>`;
+const pieFuente = (y) => { const F = D[y].E.fuentePrincipal; return F.url ? `<a href="${esc(F.url)}" target="_blank" rel="noreferrer">${esc(F.corto)}</a>` : esc(F.corto); };
+
+/* ===== Páginas: cada una devuelve HTML (y opcional "init" para enlazar eventos) ===== */
+const paginas = {
+  /* INICIO: cuadrante 2026 | 2027 */
+  inicio() {
+    const cuadrante = (y) => {
+      setAnio(y);
+      const jur = kids.get("root") || [];
+      return `<article class="qcard y${y}" aria-label="Presupuesto ${y}">
+        <div class="qhead">${chip(y)}<span class="small muted">${esc(E.condicion)}</span></div>
+        <div><div class="row"><span class="small muted">Total del presupuesto</span>${badge(E.totalOficial.estado)}</div>
+          <p class="total sm">${pesos(E.totalOficial.monto)}</p><div style="margin-top:.5rem">${fuente(E.totalOficial.ref)}</div></div>
+        <div class="stack"><h3>Gasto por jurisdicción</h3><p class="xs muted">Porcentaje calculado sobre el total de ${y}.</p>
+          ${barras(jur.map((j) => ({ etiqueta: j.nombreOficial, monto: j.monto, c: colorJ.get(j.id) })), E.totalOficial.monto)}</div>
+        <div class="row"><a class="btn y${y}" href="${h("/explorar")}">Explorar ${y} por Secretaría</a><a class="btn out" href="${h("/temas")}">Ver temas ${y}</a></div></article>`;
+    };
+    const cuadros = EJERCICIOS.map(cuadrante).join("");
+    const indicadores = D[A].E.indicadores.map((ia) => {
+      const ib = D[B].E.indicadores.find((x) => x.clave === ia.clave);
+      return `<article class="card stack"><h3>${esc(ia.titulo)}</h3>
+        <div class="cmp2"><span class="chip y${A}">${A}</span><span class="v">${corto(ia.monto)}</span></div>
+        <div class="cmp2"><span class="chip y${B}">${B}</span><span class="v">${corto(ib?.monto)}</span><span class="var" title="Variación nominal">${variacion(ia.monto, ib?.monto)}</span></div>
+        <p class="small muted" style="margin:0">${esc(ib?.explicacion ?? ia.explicacion)}</p>
+        <p class="xs muted">Fuentes: <a href="#/${A}/temas">${A}</a> · <a href="#/${B}/temas">${B}</a></p></article>`;
+    }).join("");
+       setAnio(ULTIMO);
+    return { titulo:  "Data Bolívar | Presupuesto Municipal", html: `<div class="stack xl">
+      <section class="stack l"><p class="eyebrow">Ejercicios ${A} y ${B}</p>
+        <h1 class="hero">¿Cómo se organiza el dinero del <em>Municipio de Bolívar</em>?</h1>
+                <div class="cuadrante">${cuadros}</div>
+        ${expl(`El presupuesto autoriza cuánto se puede gastar y estima cuánto se recaudará. El destino final de los fondos se conoce con la Rendición de Cuentas de cada ejercicio, que el Gobierno Municipal envía al HCD para su análisis. ${A}: ${D[A].E.condicion}. ${B}: ${D[B].E.condicion}.`)}</section>
+      <section class="stack l"><div class="row"><h2>De ${A} a ${B}</h2><a class="btn out right" href="#/comparar">Ver comparación completa</a></div>
+        ${leyenda()}<div class="two"><div class="stack"><h3>Total del presupuesto</h3>${comparadas(parTotal())}</div>
+        <div class="stack"><h3>Recursos por procedencia</h3>${comparadas(parTema("recursos"))}</div></div>
+        <h3>Gasto por jurisdicción</h3>${comparadas(parJur())}</section>
+      <section><h2 style="margin-bottom:1rem">Indicadores</h2><div class="grid">${indicadores}</div></section></div>` };
+  },
+
+  /* COMPARAR: variación nominal entre ejercicios */
+  comparar() {
+    setAnio(ULTIMO);
+    const bloque = (t, lista, nota) => `<section class="stack l"><h2 style="font-size:1.25rem">${t}</h2>${nota ? `<p class="small muted" style="margin:0">${nota}</p>` : ""}${comparadas(lista)}</section>`;
+    return { titulo: `Comparar ${A} y ${B} — Presupuesto Bolívar`, html: `<div class="stack xl"><div class="stack"><h1>Comparar ${A} y ${B}</h1>
+      <p class="muted" style="margin:0">Variación nominal entre el presupuesto ${A} (${esc(D[A].E.condicion)}) y el ${B} (${esc(D[B].E.condicion)}). No está ajustada por inflación: una suba en pesos no implica un aumento real. Pasá el cursor (o tocá) un monto para ver la cifra exacta.</p>${leyenda()}</div>
+      ${bloque("Total", parTotal())}
+      ${bloque("Recursos por procedencia", parTema("recursos"), "De dónde se prevé que provenga el dinero.")}
+      ${bloque("Gasto por jurisdicción", parJur(), "Cada área de gobierno. El Servicio de la Deuda es una jurisdicción propia.")}
+      ${bloque("Gasto por inciso", parTema("gastos"), "Qué se compra o paga: personal, insumos, servicios, obras, transferencias, deuda.")}
+      ${bloque("Gasto por fuente de financiamiento", parTema("gastos-fuente"), "Los fondos afectados tienen un destino específico.")}</div>` };
+  },
+
+  explorar() {
+    const nodo = (p) => {
+      const fila = `<div class="row"><a href="${h("/partida/" + enc(p.id))}">${esc(p.nombreOficial)}</a>${badge(p.estado)}<span class="right small muted">${corto(p.monto)} · ${pct(aTotal(p.monto))}</span></div>`;
+      return kids.has(p.id) ? `<li class="item" style="padding:0"><details data-id="${esc(p.id)}"><summary style="padding:.75rem 1rem">${fila}</summary><ul class="plain stack nested"></ul></details></li>` : `<li class="item">${fila}</li>`;
+    };
+    const niveles = ["todos", "jurisdiccion", "programa", "categoria", "fuente", "inciso", "objeto"];
+    return { titulo: `Explorar por Secretaría — Presupuesto Bolívar ${anio}`, html: `<div class="stack l">${selector("explorar")}<h1>Explorar por Secretaría y área · ${anio}</h1>
+      <div class="row"><label style="flex:1"><span class="sr">Buscar</span><input id="q" placeholder="Buscar Secretaría, programa, área o partida"></label>
+        <label class="row small">Nivel <select id="nivel">${niveles.map((n) => `<option>${n}</option>`).join("")}</select></label></div>
+      <p id="cuenta" class="small muted" aria-live="polite" style="margin:0"></p><ul id="lista" class="plain stack"></ul></div>`,
+    init() {
+      const lista = $("#lista"), q = $("#q"), nivel = $("#nivel");
+      const dibujar = () => {
+        const filtrando = q.value || nivel.value !== "todos";
+        if (!filtrando) { $("#cuenta").textContent = ""; lista.innerHTML = (kids.get("root") || []).map(nodo).join(""); return; }
+        const res = E.partidas.filter((p) => (nivel.value === "todos" || p.nivel === nivel.value) && p.nombreOficial.toLowerCase().includes(q.value.toLowerCase()));
+        $("#cuenta").textContent = `${res.length} resultados · filtro: texto «${q.value || "—"}», nivel «${nivel.value}»`;
+        lista.innerHTML = res.map((p) => `<li class="item row" style="justify-content:space-between"><a href="${h("/partida/" + enc(p.id))}">${esc(p.nombreOficial)}</a><span class="small muted">${corto(p.monto)}</span></li>`).join("");
+      };
+      // Los hijos de cada nodo se dibujan recién al abrirlo (el árbol es grande)
+      lista.addEventListener("toggle", (ev) => {
+        const d = ev.target, ul = d.querySelector("ul");
+        if (d.open && !ul.hasChildNodes()) ul.innerHTML = kids.get(d.dataset.id).map(nodo).join("");
+      }, true);
+      q.oninput = nivel.onchange = dibujar; dibujar();
+    } };
+  },
+
+  temas() {
+    return { titulo: `Temas del presupuesto — Bolívar ${anio}`, html: `<div class="stack l">${selector("temas")}<h1>Temas · ${anio}</h1><div class="grid">${T.temas.map((t) =>
+      `<a class="card" href="${h("/temas/" + enc(t.slug))}"><h2 style="font-size:1rem;font-weight:600">${esc(t.titulo)}</h2><p class="small muted" style="margin:.25rem 0 0">${esc(t.explicacion)}</p></a>`).join("")}</div></div>` };
+  },
+
+  tema(slug) {
+    const t = T.temas.find((x) => x.slug === slug);
+    if (!t) return null;
+    const serie = E.temas[slug] || [];
+    const cant = serie.some((s) => s.cantidad != null);
+    const graficable = !cant && slug !== "aif" && serie.length <= 12;
+    const fila = (s) => `<tr><td style="min-width:12rem"><p style="margin:0">${esc(s.etiqueta)}</p>${s.programa ? `<p class="muted" style="margin:.25rem 0 0">${esc(s.programa)}</p>` : ""}<div style="margin-top:.5rem">${fuente(s.ref)}</div></td>
+      <td style="min-width:9rem">${s.cantidad != null ? `${s.cantidad.toLocaleString("es-AR")}<span class="muted" style="display:block">${esc(s.unidad)}</span>` : pesos(s.monto)}</td><td>${badge(s.estado)}</td></tr>`;
+    return { titulo: `${t.titulo} — Presupuesto Bolívar ${anio}`, html: `<div class="stack l">${selector("temas", slug)}<a href="${h("/temas")}" class="small muted" style="text-decoration:none">← Temas ${anio}</a><h1>${esc(t.titulo)} · ${anio}</h1>${expl(t.explicacion)}
+      ${(E.avisos?.[slug] || []).map((a) => `<p class="aviso">${esc(a)}</p>`).join("")}
+      ${!serie.length ? `<div>${badge("pendiente")}<p class="muted">Dato no disponible o pendiente de extracción.</p>${fuente({ docId: t.docId })}</div>` : `
+        ${graficable ? barras(serie, serie.reduce((a, s) => a + (s.monto ?? 0), 0)) : ""}
+        ${serie.length > 12 ? `<label class="stack"><span class="small">Buscar concepto o programa</span><input id="q"></label>` : ""}
+        <p id="cuenta" class="small muted" aria-live="polite" style="margin:0"></p>
+        <div style="overflow-x:auto"><table><caption class="sr">Tabla de ${esc(t.titulo)}, programación ${anio}</caption>
+        <thead><tr><th>Concepto</th><th>${cant ? "Cantidad prevista / unidad" : "Monto programado"}</th><th>Estado</th></tr></thead><tbody id="filas"></tbody></table></div>`}</div>`,
+    init() {
+      if (!serie.length) return;
+      const q = $("#q"), dibujar = () => {
+        const txt = (q?.value || "").toLocaleLowerCase("es");
+        const f = serie.filter((s) => `${s.etiqueta} ${s.programa ?? ""}`.toLocaleLowerCase("es").includes(txt));
+        $("#cuenta").textContent = `${f.length} conceptos${txt ? ` · búsqueda «${q.value}»` : ""}`;
+        $("#filas").innerHTML = f.map(fila).join("");
+      };
+      if (q) q.oninput = dibujar; dibujar();
+    } };
+  },
+
+  partida(id) {
+    const p = byId.get(id);
+    if (!p) return null;
+    const anc = []; for (let c = byId.get(p.parentId); c; c = byId.get(c.parentId)) anc.unshift(c);
+    const ch = kids.get(p.id) || [];
+    const dato = (k, v) => `<div><dt class="xs muted">${k}</dt><dd style="margin:0">${esc(v ?? "No disponible")}</dd></div>`;
+    return { titulo: `${p.nombreOficial} — Presupuesto Bolívar ${anio}`, html: `<article class="stack l">${selector("partida", id)}
+      <nav class="small muted" aria-label="Ruta"><a href="${h("/explorar")}">Explorar ${anio}</a>${anc.map((a) => ` / <a href="${h("/partida/" + enc(a.id))}">${esc(a.nombreOficial)}</a>`).join("")}</nav>
+      <div class="row"><h1>${esc(p.nombreOficial)}</h1>${badge(p.estado)}</div>
+      <div class="card"><p class="total" style="font-size:clamp(1.5rem,5vw,2.25rem);margin:0">${pesos(p.monto)}</p><p class="muted" style="margin:.25rem 0 0">${pct(aTotal(p.monto))} del presupuesto total ${anio}</p>
+        <dl class="grid" style="margin:1.5rem 0 0">${dato("Nivel", p.nivel)}${dato("Inciso / objeto", p.inciso)}${dato("Fuente de financiamiento", p.fuente)}</dl>
+        <div style="margin-top:1rem">${fuente({ ...p.ref, regla: "% = monto / total del presupuesto" })}</div></div>
+      ${p.explicacion ? expl(p.explicacion) : ""}
+      ${ch.length ? `<section><h2 style="font-size:1.25rem;margin-bottom:.75rem">Desglose disponible</h2><ul class="plain stack">${ch.map((c) => `<li class="row" style="justify-content:space-between;border-bottom:1px solid var(--border);padding:.75rem 1rem"><a href="${h("/partida/" + enc(c.id))}">${esc(c.nombreOficial)}</a><span class="small muted">${pesos(c.monto)}</span></li>`).join("")}</ul></section>` : ""}
+      <div><button class="btn out" id="copiar">Copiar enlace a esta partida</button></div></article>`,
+    init() {
+      $("#copiar").onclick = async (ev) => { try { await navigator.clipboard.writeText(location.href); ev.target.textContent = "Enlace copiado"; } catch {} };
+    } };
+  },
+
+  "como-leer"() {
+    return { titulo: "Cómo leer este presupuesto — Bolívar", html: `<div class="stack l"><h1>Cómo leer este presupuesto</h1><dl class="grid" style="margin:0">${T.comoLeer.map((c) =>
+      `<div class="card"><dt style="font-weight:600">${esc(c.t)}</dt><dd class="muted" style="margin:.25rem 0 0">${esc(c.d)}</dd></div>`).join("")}</dl></div>` };
+  },
+
+  fuentes() {
+    const F = E.fuentePrincipal;
+    return { titulo: `Fuentes y metodología — Presupuesto Bolívar ${anio}`, html: `<div class="stack xl">${selector("fuentes")}<h1>Fuentes y metodología · ${anio}</h1>
+      <section class="stack"><p>Fuente principal: ${F.url ? `<a style="color:var(--primary)" href="${esc(F.url)}" target="_blank" rel="noreferrer">${esc(F.etiqueta)}</a>` : esc(F.etiqueta)}.</p>
+        <p class="muted">${esc(F.parrafo)}</p>${(E.avisos?.general || []).map((a) => `<p class="aviso">${esc(a)}</p>`).join("")}</section>
+      <section><h2 style="font-size:1.25rem;margin-bottom:.75rem">Anexos</h2><ul class="plain stack small" style="gap:.25rem">${P.documentos.map((d) => `<li>${d.url ? `<a href="${esc(d.url)}" target="_blank" rel="noreferrer">${esc(d.titulo)}</a>` : `${esc(d.titulo)} <span style="color:var(--pending)">(enlace pendiente)</span>`}</li>`).join("")}</ul></section>
+      <section><h2 style="font-size:1.25rem;margin-bottom:.75rem">Registro de validaciones</h2><ul class="plain stack small" style="gap:.25rem">${E.validaciones.map((v) => `<li>${esc(v.fecha)} · ${esc(v.descripcion)}: ${esc(v.resultado)}</li>`).join("")}</ul></section>
+      <section><h2 style="font-size:1.25rem;margin-bottom:.75rem">Datos no extraídos o no verificados</h2><ul class="small stack" style="gap:.25rem;padding-left:1.25rem">${E.noVerificados.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></section>
+      <p class="small muted">Comparación entre ejercicios: ver <a href="#/comparar" style="color:var(--primary)">Comparar ${A} y ${B}</a> (variación nominal, sin ajustar por inflación).</p></div>` };
+  },
+};
+
+/* ===== Estructura común (encabezado, menú, pie) y router por hash =====
+   #/  inicio · #/2027/explorar · #/2026/partida/ID · #/2027/temas/gastos · #/comparar
+   Sin año en la ruta (#/explorar, #/partida/ID) se interpreta como 2026, así los enlaces viejos siguen funcionando. */
+function render() {
+  const seg = location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
+  let y = A, anioOk = true;
+  if (/^\d{4}$/.test(seg[0])) { if (D[seg[0]]) y = +seg.shift(); else anioOk = false; }
+  const [ruta = "", arg] = seg;
+  const esInicio = ruta === "" && anioOk;
+  setAnio(esInicio || ruta === "comparar" ? ULTIMO : y);
+  const pag = !anioOk ? null : (ruta === "temas" && arg ? paginas.tema : paginas[ruta || "inicio"])?.(arg);
+  const b = T.brand;
+  const contenido = pag ? pag.html : `<div class="stack l" style="text-align:center;padding:4rem 0"><h1 style="font-size:4rem">404</h1><h2>Página no encontrada</h2><div><a class="btn" href="#/">Volver al inicio</a></div></div>`;
+  document.title = pag ? pag.titulo : "Data Bolívar — " + b.nombre;
+  const dest = (to) => (to === "/" || to === "/comparar" || to === "/como-leer" ? `#${to}` : `#/${anio}${to}`);
+  const pie = esInicio || ruta === "comparar" ? `Ejercicios ${A} y ${B} · Fuentes: ${pieFuente(A)} y ${pieFuente(B)}` : `Ejercicio ${anio} · Fuente: ${pieFuente(anio)}`;
+  $("#app").innerHTML = `<a class="skip" href="#main">Saltar al contenido</a>
+    <header><div class="wrap bar"><a class="logo" href="#/"><img src="${LOGO}" alt="${esc(b.nombre)}"></a>
+      <button class="burger" aria-label="Abrir menú" aria-expanded="false" aria-controls="menu"><span></span><span></span><span></span></button>
+      <nav id="menu" aria-label="Principal">${T.nav.map((n) => `<a href="${dest(n.to)}" class="${(n.to === "/" ? "" : n.to.slice(1)) === ruta ? "on" : ""}">${esc(n.label)}</a>`).join("")}</nav></div></header>
+        <main id="main" class="wrap">${contenido}</main>
+        <section class="tech" aria-label="Stack tecnológico"><div class="wrap">
+      <h2 class="tech-t">Stack tecnológico</h2>
+      <ul class="plain tech-logos">${TECNOLOGIAS.map(([n, f]) => `<li><img src="img/tecnologias/${f}.svg" alt="${esc(n)}" title="${esc(n)}" width="120" height="48" loading="lazy"></li>`).join("")}</ul>
+      <p class="tech-autor"><strong>Flavio De Marco</strong> | Arquitectura y visualización de datos</p></div></section>
+    <footer><div class="wrap pie">
+      <div class="pie-izq"><img src="${LOGO}" alt="${esc(b.nombre)}"><span>${pie}</span></div></div></footer>`;
+  $(".burger").onclick = (e) => {
+    const abierto = $("header").classList.toggle("abierto");
+    e.currentTarget.setAttribute("aria-expanded", abierto);
+  };
+  pag?.init?.();
+  scrollTo(0, 0);
+}
+
+/* ===== Arranque ===== */
+Promise.all(["data/textos.json", ...EJERCICIOS.map((e) => ARCHIVOS[e])].map((u) => fetch(u).then((r) => r.json()))).then(([t, ...ps]) => {
+  T = t;
+  EJERCICIOS.forEach((e, i) => {
+    const p = ps[i], ej = p.ejercicio, mapa = new Map(ej.partidas.map((x) => [x.id, x])), hijos = new Map();
+    ej.partidas.forEach((x) => { const k = x.parentId ?? "root"; hijos.set(k, [...(hijos.get(k) || []), x]); });
+    D[e] = { P: p, E: ej, byId: mapa, kids: hijos };
+    (hijos.get("root") || []).forEach((j) => { if (!colorJ.has(j.id)) colorJ.set(j.id, (colorJ.size % 5) + 1); });
+  });
+  render(); addEventListener("hashchange", render);
+}).catch((err) => { console.error(err); $("#app").innerHTML = `<p style="padding:2rem">No se pudieron cargar los datos. Si abrís el archivo con doble clic no funciona: usá «Go Live» en VS Code o publicalo en Vercel.</p>`; });
+</script>
+</body>
+</html>

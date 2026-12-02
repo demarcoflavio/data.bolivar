@@ -1,0 +1,4 @@
+Reemplazá estos archivos con los tuyos (mismo nombre):
+
+logo.svg     -> logo del encabezado y del pie (si usás PNG, cambiá const LOGO en index.html)
+favicon.ico  -> ícono de la pestaña del navegador

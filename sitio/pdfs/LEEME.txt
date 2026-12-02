@@ -1,0 +1,2 @@
+2026: los anexos se abren desde los enlaces del HCD (ver data/presupuesto.json).
+2027: los 22 anexos originales están en la carpeta pdfs/2027/ y se enlazan desde la página Fuentes.
